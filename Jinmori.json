@@ -1,0 +1,11 @@
+{
+    "package" : {
+        "name" : "shrubbery",
+        "version" : "0.1.0"
+      },
+    "supportedCompilers" : [
+        "mlton"
+      ],
+    "dependencies" : [
+      ]
+  }
