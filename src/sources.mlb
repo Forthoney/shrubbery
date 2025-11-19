@@ -1,0 +1,10 @@
+local
+	$(SML_LIB)/basis/basis.mlb
+in
+	IteratorBasis.sig
+	Iterator.fun
+	Token.sml
+	Document.sml
+	Lexer.fun
+	Shrubberizer.fun
+end
