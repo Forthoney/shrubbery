@@ -3,6 +3,7 @@ struct
   datatype atom =
     Number of string
   | Ident of string
+  | Op of string
   | Bool
   
   datatype group = Group of term list
@@ -21,8 +22,9 @@ struct
     namedStruct "group" (map termToString terms)
   and termToString (t: term) =
     case t of
-      Atom (Number n) => "(number " ^ n ^ ")"
+      Atom (Number n) => n
     | Atom (Ident i) => i
+    | Atom (Op opr) => "(op " ^ opr ^ ")"
     | Wrapped gs => namedStruct "parens" (map groupToString gs)
     | Block gs => namedStruct "block" (map groupToString gs)
     | Alts blocks => (namedStruct "alts" o map groupToString o List.concat) blocks

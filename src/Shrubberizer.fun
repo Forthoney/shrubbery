@@ -27,7 +27,7 @@ struct
             | _ => raise Fail "missing comma")
 
       fun block indent acc strm =
-        case group (strm, indent) of
+        case group indent strm of
           SOME (g, strm) => block indent (g :: acc) strm
         | NONE => (D.Block (rev acc), (strm, anyLine))
 
@@ -40,17 +40,14 @@ struct
             case tok of
               Number n => loop (D.Atom (D.Number n) :: acc) (strm', currentLine)
             | Ident id => loop (D.Atom (D.Ident id) :: acc) (strm', currentLine)
+            | Op operator => loop (D.Atom (D.Op operator) :: acc) (strm', currentLine)
             | LParen =>
-              let
-                val (ps, newState) = parens [] strm'
-              in
-                loop (ps :: acc) newState
+              let val (ps, newState) = parens [] strm'
+              in loop (ps :: acc) newState
               end
             | Colon =>
-              let
-                val (blk, newState) = block indent [] strm'
-              in
-                loop (blk :: acc) newState
+              let val (blk, newState) = block indent [] strm'
+              in loop (blk :: acc) newState
               end
     in
       case Lex.next strm of

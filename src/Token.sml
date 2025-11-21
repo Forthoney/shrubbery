@@ -9,6 +9,7 @@ struct
   | Semicolon
   | Number of string
   | Ident of string
+  | Op of string
 
   type pos = {col: int, line: int}
 
@@ -19,6 +20,7 @@ struct
      | Bar => "|"
      | Comma => ","
      | Semicolon => ";"
+     | Op opr => opr
      | Number n => n
      | Ident s => s
 end
