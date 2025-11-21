@@ -6,12 +6,11 @@ struct
   type elem = D.group
   type state = Lex.state
 
-  fun |> (x, f) = f x
-  infix |>
-
   open Token
 
   val anyLine = Option.valOf Int.maxInt
+  val anyIndent = 0
+  val anyOpIndent = 0
 
   fun parens indent acc strm = 
     case Lex.next strm of
@@ -32,7 +31,7 @@ struct
   and group indent strm =
     let
       fun validOpIndent (opIndent, indent, col) = 
-        indent < col andalso (opIndent = col orelse opIndent = 0)
+        indent < col andalso (opIndent = col orelse opIndent = anyOpIndent)
 
       fun loop opIndent (acc, strm, line) =
         case Lex.next strm of
@@ -61,8 +60,8 @@ struct
         NONE => NONE
       | SOME ((tok, {line, col}), _) =>
         if col < indent then NONE
-        else SOME (loop 0 ([], strm, line))
+        else SOME (loop anyOpIndent ([], strm, line))
     end
 
-  val next = group 0
+  val next = group anyIndent
 end
