@@ -2,96 +2,63 @@ functor Shrubberizer
   (Lex: ITERATOR_BASIS where type elem = Token.t * Token.pos): ITERATOR_BASIS =
 struct
   structure D = Document
-  type ctx = {line: int, indent: int}
 
   type elem = D.group
-  type state = Lex.state * ctx
+  type state = Lex.state
 
   fun |> (x, f) = f x
   infix |>
 
   open Token
 
-  val newCtx = {line = ~1, indent = 0}
+  val anyLine = Option.valOf Int.maxInt
 
-  fun groupSeq (strm, state)  =
+  fun group indent strm =
     let
-      fun loop acc strm =
-        case inlineGroup (strm, state) of
-          SOME (g, (strm, _)) => loop (g :: acc) strm
-        | NONE =>
-          if List.null acc then NONE
-          else SOME (rev acc, state)
-    in
-      loop [] strm
-    end
-
-  and inlineGroup state =
-    let
-      fun loop acc (strm, pos as {line = myLine, indent}) =
+      fun parens acc strm =
         case Lex.next strm of
-          NONE =>
-          if List.null acc then NONE
-          else SOME (D.Group (rev acc), (strm, pos))
-        | SOME ((tok, {col, line}), strm') => 
-          let
-            val isMyLine = myLine = ~1 orelse myLine = line
-            val isMyLevel = indent = col
-            val state: state = (strm', {indent = col, line = line})
-          in
-            if isMyLine orelse isMyLevel then
-              case tok of
-                Number n => loop (D.Atom (D.Number n) :: acc) state
-              | Ident id => loop (D.Atom (D.Ident id) :: acc) state
-              | LParen =>
-                let val (inner, line, strm) = parens state
-                in
-                  loop (inner :: acc) (strm, {line = line, indent = indent})
-                end
-              | Colon =>
-                let val (block, newState) = block state
-                in
-                  loop (block :: acc) newState
-                end
-            else
-              if List.null acc then NONE
-              else SOME (D.Group (rev acc), (strm, pos))
-          end
-    in
-      loop [] state
-    end
-
-  and block (strm, {indent, line = startLine}) =
-    case Lex.next strm of
-      NONE => (D.Block [], (strm, {indent = indent, line = startLine}))
-    | SOME ((t, {col, line}), strm') =>
-      let
-        val newPos =
-          if line = startLine then {indent = col, line = line}
-          else {indent = col, line = line}
-        val state = (strm, newPos)
-      in
-        case groupSeq state of
-          SOME (gseq, newState) => (D.Block gseq, newState)
-        | NONE => (D.Block [], state)
-      end
-
-  and parens (strm, _) =
-    let
-      fun loop acc strm =
-        case Lex.next strm of
-          SOME ((RParen, {col, line}), strm) => (D.Wrapped (rev acc), line, strm)
+          SOME ((RParen, {col, line}), strm) => (D.Wrapped (rev acc), (strm, line))
         | _ =>
-          let
-            val (g, (strm, _)) = Option.valOf (inlineGroup (strm, newCtx))
-          in
-            case Lex.next strm of
-              SOME ((Comma, _), strm) => loop (g :: acc) strm
-            | _ => raise Fail "Missing comma between new groups"
-          end
+          case group indent strm of
+            NONE => raise Fail "maybe indentation, maybe unfinished param"
+          | SOME (g, strm) =>
+            (case Lex.next strm of
+              SOME ((Comma, _), strm) => parens (g :: acc) strm
+            | _ => raise Fail "missing comma")
+
+      fun block indent acc strm =
+        case group (strm, indent) of
+          SOME (g, strm) => block indent (g :: acc) strm
+        | NONE => (D.Block (rev acc), (strm, anyLine))
+
+      fun loop acc (strm, line) =
+        case Lex.next strm of
+          NONE => SOME (D.Group (rev acc), strm)
+        | SOME ((tok, {line = currentLine, col}), strm') =>
+          if line < currentLine then SOME (D.Group (rev acc), strm)
+          else
+            case tok of
+              Number n => loop (D.Atom (D.Number n) :: acc) (strm', currentLine)
+            | Ident id => loop (D.Atom (D.Ident id) :: acc) (strm', currentLine)
+            | LParen =>
+              let
+                val (ps, newState) = parens [] strm'
+              in
+                loop (ps :: acc) newState
+              end
+            | Colon =>
+              let
+                val (blk, newState) = block indent [] strm'
+              in
+                loop (blk :: acc) newState
+              end
     in
-      loop [] strm
+      case Lex.next strm of
+        NONE => NONE
+      | SOME ((tok, {line, col}), _) =>
+        if col < indent then NONE
+        else loop [] (strm, line)
     end
 
-  val next = inlineGroup
+  val next = group 0
 end

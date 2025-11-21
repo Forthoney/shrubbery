@@ -22,7 +22,7 @@ struct
   and termToString (t: term) =
     case t of
       Atom (Number n) => "(number " ^ n ^ ")"
-    | Atom (Ident i) => "'" ^ i
+    | Atom (Ident i) => i
     | Wrapped gs => namedStruct "parens" (map groupToString gs)
     | Block gs => namedStruct "block" (map groupToString gs)
     | Alts blocks => (namedStruct "alts" o map groupToString o List.concat) blocks

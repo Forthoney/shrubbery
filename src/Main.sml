@@ -19,7 +19,7 @@ structure S = Shrubberizer(L)
 fun collect strm =
   let
     val lexstrm = (strm, {line = 0, col = 0})
-    val shrubstrm = (lexstrm, {line = ~1, indent = 0})
+    val shrubstrm = lexstrm
     fun loop state =
       case S.next state of
         SOME (grp, state) => (print (Document.groupToString grp ^ "\n"); loop state)
