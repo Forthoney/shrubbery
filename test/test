@@ -1,0 +1,6 @@
+#!/bin/sh
+for file in bad/*; do
+	if ../build/shrubbery.dbg < "$file" > /dev/null ; then
+		printf "$(basename "$file") succeeded unexpectedly\n"
+	fi
+done
