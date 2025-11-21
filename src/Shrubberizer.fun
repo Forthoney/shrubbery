@@ -14,13 +14,15 @@ struct
 
   fun parens indent acc strm = 
     case Lex.next strm of
-      SOME ((RParen, {col, line}), strm) => (D.Wrapped (rev acc), (strm, line))
+      SOME ((Comma, _), strm) => raise Fail "misplaced comma"
+    | SOME ((RParen, {col, line}), strm) => (D.Wrapped (rev acc), (strm, line))
     | _ =>
       case group indent strm of
-        NONE => raise Fail "maybe indentation, maybe unfinished param"
+        NONE => raise Fail "unfinished parenthesis"
       | SOME (g, strm) =>
         (case Lex.next strm of
           SOME ((Comma, _), strm) => parens indent (g :: acc) strm
+        | SOME ((RParen, {col, line}), strm) => (D.Wrapped (rev (g :: acc)), (strm, line))
         | _ => raise Fail "missing comma")
 
   and block indent acc strm =
@@ -42,19 +44,19 @@ struct
               (Op opr, true) => loop col (D.Atom (D.Op opr) :: acc, strm', currentLine)
             | _ => (D.Group (rev acc), strm)
           else
-            loop opIndent
-              (case tok of
-                Op opr => (D.Atom (D.Op opr) :: acc, strm', currentLine)
-              | Number n => (D.Atom (D.Number n) :: acc, strm', currentLine)
-              | Ident id => (D.Atom (D.Ident id) :: acc, strm', currentLine)
-              | LParen =>
-                let val (ps, (strm, line)) = parens indent [] strm'
-                in (ps :: acc, strm, line)
-                end
-              | Colon =>
-                let val (blk, (strm, line)) = block indent [] strm'
-                in (blk :: acc, strm, line)
-                end)
+            case tok of
+              Op opr => loop opIndent (D.Atom (D.Op opr) :: acc, strm', currentLine)
+            | Number n => loop opIndent (D.Atom (D.Number n) :: acc, strm', currentLine)
+            | Ident id => loop opIndent (D.Atom (D.Ident id) :: acc, strm', currentLine)
+            | LParen =>
+              let val (ps, (strm, line)) = parens indent [] strm'
+              in loop opIndent (ps :: acc, strm, line)
+              end
+            | Colon =>
+              let val (blk, (strm, line)) = block indent [] strm'
+              in loop opIndent (blk :: acc, strm, line)
+              end
+            | _ => (D.Group (rev acc), strm)
     in
       case Lex.next strm of
         NONE => NONE
