@@ -13,48 +13,55 @@ struct
 
   val anyLine = Option.valOf Int.maxInt
 
-  fun group indent strm =
+  fun parens indent acc strm = 
+    case Lex.next strm of
+      SOME ((RParen, {col, line}), strm) => (D.Wrapped (rev acc), (strm, line))
+    | _ =>
+      case group indent strm of
+        NONE => raise Fail "maybe indentation, maybe unfinished param"
+      | SOME (g, strm) =>
+        (case Lex.next strm of
+          SOME ((Comma, _), strm) => parens indent (g :: acc) strm
+        | _ => raise Fail "missing comma")
+
+  and block indent acc strm =
+    case group indent strm of
+      SOME (g, strm) => block indent (g :: acc) strm
+    | NONE => (D.Block (rev acc), (strm, anyLine))
+
+  and group indent strm =
     let
-      fun parens acc strm =
-        case Lex.next strm of
-          SOME ((RParen, {col, line}), strm) => (D.Wrapped (rev acc), (strm, line))
-        | _ =>
-          case group indent strm of
-            NONE => raise Fail "maybe indentation, maybe unfinished param"
-          | SOME (g, strm) =>
-            (case Lex.next strm of
-              SOME ((Comma, _), strm) => parens (g :: acc) strm
-            | _ => raise Fail "missing comma")
+      fun validOpIndent (opIndent, indent, col) = 
+        indent < col andalso (opIndent = col orelse opIndent = 0)
 
-      fun block indent acc strm =
-        case group indent strm of
-          SOME (g, strm) => block indent (g :: acc) strm
-        | NONE => (D.Block (rev acc), (strm, anyLine))
-
-      fun loop acc (strm, line) =
+      fun loop opIndent (acc, strm, line) =
         case Lex.next strm of
-          NONE => SOME (D.Group (rev acc), strm)
+          NONE => (D.Group (rev acc), strm)
         | SOME ((tok, {line = currentLine, col}), strm') =>
-          if line < currentLine then SOME (D.Group (rev acc), strm)
+          if line < currentLine then
+            case (tok, validOpIndent (opIndent, indent, col)) of
+              (Op opr, true) => loop col (D.Atom (D.Op opr) :: acc, strm', currentLine)
+            | _ => (D.Group (rev acc), strm)
           else
-            case tok of
-              Number n => loop (D.Atom (D.Number n) :: acc) (strm', currentLine)
-            | Ident id => loop (D.Atom (D.Ident id) :: acc) (strm', currentLine)
-            | Op operator => loop (D.Atom (D.Op operator) :: acc) (strm', currentLine)
-            | LParen =>
-              let val (ps, newState) = parens [] strm'
-              in loop (ps :: acc) newState
-              end
-            | Colon =>
-              let val (blk, newState) = block indent [] strm'
-              in loop (blk :: acc) newState
-              end
+            loop opIndent
+              (case tok of
+                Op opr => (D.Atom (D.Op opr) :: acc, strm', currentLine)
+              | Number n => (D.Atom (D.Number n) :: acc, strm', currentLine)
+              | Ident id => (D.Atom (D.Ident id) :: acc, strm', currentLine)
+              | LParen =>
+                let val (ps, (strm, line)) = parens indent [] strm'
+                in (ps :: acc, strm, line)
+                end
+              | Colon =>
+                let val (blk, (strm, line)) = block indent [] strm'
+                in (blk :: acc, strm, line)
+                end)
     in
       case Lex.next strm of
         NONE => NONE
       | SOME ((tok, {line, col}), _) =>
         if col < indent then NONE
-        else loop [] (strm, line)
+        else SOME (loop 0 ([], strm, line))
     end
 
   val next = group 0
